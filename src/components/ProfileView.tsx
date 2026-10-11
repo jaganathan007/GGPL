@@ -2,12 +2,30 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   User, Mail, Phone, MapPin, LogOut, Edit3, Save, X, 
-  AlertTriangle, CheckCircle2, ShieldCheck, KeyRound, Loader2, 
-  RotateCw, Smartphone
+  AlertTriangle, CheckCircle2, ShieldCheck, KeyRound, Loader2, RotateCw
 } from 'lucide-react';
+import emailjs from '@emailjs/browser';
 import { useApp } from '../store';
 import type { User as UserType } from '../types';
-import { sendSmsOtp } from '../utils/sms';
+
+// ── EmailJS configuration (same as AuthGate) ──────────────────────────────
+const EMAILJS_SERVICE_ID  = 'service_w6agefd';
+const EMAILJS_TEMPLATE_ID = 'template_2m5zl23';
+const EMAILJS_PUBLIC_KEY  = 'CBjWh32MQ43qg95kh';
+
+async function sendOtpEmail(to_email: string, to_name: string, otp_code: string): Promise<{ ok: boolean }> {
+  try {
+    await emailjs.send(
+      EMAILJS_SERVICE_ID,
+      EMAILJS_TEMPLATE_ID,
+      { email: to_email, name: to_name, passcode: otp_code, time: '10 minutes' },
+      EMAILJS_PUBLIC_KEY,
+    );
+    return { ok: true };
+  } catch {
+    return { ok: false };
+  }
+}
 
 interface ProfileViewProps {
   currentUserId: string;
@@ -101,11 +119,15 @@ export default function ProfileView({ currentUserId, currentUserName, onLogout }
     setSimulatedInfo(null);
   }
 
-  // --- FLOW 1: Initial Phone Verification ---
+  // --- FLOW 1: Initial Phone Verification (OTP sent to user's email) ---
   async function handleStartInitialVerification() {
     const raw = (phoneInput || currentUser?.phone || '').replace(/\D/g, '').slice(-10);
     if (raw.length !== 10) {
       setFlowError('Please enter a valid 10-digit mobile number');
+      return;
+    }
+    if (!currentUser?.email) {
+      setFlowError('No email address found on your account. Please contact support.');
       return;
     }
     setFlowError('');
@@ -113,17 +135,14 @@ export default function ProfileView({ currentUserId, currentUserName, onLogout }
     const otp = generateOtp();
     setExpectedOtp(otp);
 
-    const res = await sendSmsOtp(raw, otp);
+    const res = await sendOtpEmail(currentUser.email, currentUserName, otp);
     setLoading(false);
 
     if (res.ok) {
       setFlow('initial_otp');
       setResendCooldown(30);
-      if (res.simulated || res.devOtp) {
-        setSimulatedInfo(`Test/Dev Mode: Your OTP code is ${res.devOtp || otp}`);
-      }
     } else {
-      setFlowError(res.error || 'Failed to send SMS OTP. Please try again.');
+      setFlowError('Failed to send OTP email. Please try again.');
     }
   }
 
@@ -150,25 +169,26 @@ export default function ProfileView({ currentUserId, currentUserName, onLogout }
     setTimeout(() => setSaved(false), 3000);
   }
 
-  // --- FLOW 2: Change Existing Mobile Number ---
+  // --- FLOW 2: Change Existing Mobile Number (OTP sent to user's email) ---
   async function handleStartChangePhone() {
     if (!currentUser?.phone) return;
+    if (!currentUser?.email) {
+      setFlowError('No email address found on your account.');
+      return;
+    }
     setFlowError('');
     setLoading(true);
     const otp = generateOtp();
     setExpectedOtp(otp);
 
-    const res = await sendSmsOtp(currentUser.phone, otp);
+    const res = await sendOtpEmail(currentUser.email, currentUserName, otp);
     setLoading(false);
 
     if (res.ok) {
       setFlow('change_old_otp');
       setResendCooldown(30);
-      if (res.simulated || res.devOtp) {
-        setSimulatedInfo(`Test/Dev Mode: Authorization code for current phone is ${res.devOtp || otp}`);
-      }
     } else {
-      setFlowError(res.error || 'Could not send verification SMS to current number.');
+      setFlowError('Failed to send authorization email. Please try again.');
     }
   }
 
@@ -196,23 +216,24 @@ export default function ProfileView({ currentUserId, currentUserName, onLogout }
       setFlowError('The new mobile number must be different from your current number');
       return;
     }
+    if (!currentUser?.email) {
+      setFlowError('No email address found on your account.');
+      return;
+    }
 
     setFlowError('');
     setLoading(true);
     const otp = generateOtp();
     setExpectedOtp(otp);
 
-    const res = await sendSmsOtp(cleanNew, otp);
+    const res = await sendOtpEmail(currentUser.email, currentUserName, otp);
     setLoading(false);
 
     if (res.ok) {
       setFlow('change_new_otp');
       setResendCooldown(30);
-      if (res.simulated || res.devOtp) {
-        setSimulatedInfo(`Test/Dev Mode: Verification code for new phone is ${res.devOtp || otp}`);
-      }
     } else {
-      setFlowError(res.error || 'Failed to send SMS to new number.');
+      setFlowError('Failed to send verification email. Please try again.');
     }
   }
 
@@ -487,7 +508,7 @@ export default function ProfileView({ currentUserId, currentUserName, onLogout }
                     </div>
                     <h3 className="text-lg font-bold text-white">Enter Mobile Number</h3>
                     <p className="text-xs text-slate-400">
-                      We'll send a 4-digit SMS OTP to verify your mobile number.
+                      Enter your mobile number. A 4-digit verification code will be sent to your registered email <span className="text-cyan-300 font-semibold">{currentUser?.email}</span>
                     </p>
                   </div>
 
@@ -526,8 +547,8 @@ export default function ProfileView({ currentUserId, currentUserName, onLogout }
                     disabled={loading || phoneInput.length !== 10}
                     className="w-full py-3.5 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold text-sm rounded-xl transition-all disabled:opacity-50 flex items-center justify-center gap-2 shadow-lg shadow-cyan-900/30"
                   >
-                    {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Smartphone className="w-4 h-4" />}
-                    <span>Send SMS OTP</span>
+                    {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mail className="w-4 h-4" />}
+                    <span>Send OTP to Email</span>
                   </button>
                 </div>
               )}
@@ -541,9 +562,9 @@ export default function ProfileView({ currentUserId, currentUserName, onLogout }
                     <div className="w-12 h-12 rounded-2xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center mx-auto text-cyan-400">
                       <KeyRound className="w-6 h-6" />
                     </div>
-                    <h3 className="text-lg font-bold text-white">Verify SMS Code</h3>
+                    <h3 className="text-lg font-bold text-white">Check Your Email</h3>
                     <p className="text-xs text-slate-400">
-                      Enter the 4-digit code sent to <span className="font-mono text-cyan-300 font-bold">+91 {phoneInput}</span>
+                      A 4-digit code was sent to <span className="text-cyan-300 font-semibold">{currentUser?.email}</span>. Enter it below to verify your mobile number <span className="font-mono text-slate-300">+91 {phoneInput}</span>.
                     </p>
                   </div>
 
@@ -603,7 +624,7 @@ export default function ProfileView({ currentUserId, currentUserName, onLogout }
                     </span>
                     <h3 className="text-lg font-bold text-white mt-1">Authorize Number Change</h3>
                     <p className="text-xs text-slate-400">
-                      To protect your account, we sent an authorization code to your current registered number <span className="font-mono text-cyan-300 font-bold">{maskPhone(currentUser?.phone)}</span>
+                      To protect your account, we sent an authorization code to your registered email <span className="text-cyan-300 font-semibold">{currentUser?.email}</span>. Enter it below to proceed.
                     </p>
                   </div>
 
@@ -705,8 +726,8 @@ export default function ProfileView({ currentUserId, currentUserName, onLogout }
                     disabled={loading || newPhoneInput.length !== 10}
                     className="w-full py-3.5 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold text-sm rounded-xl transition-all disabled:opacity-50 flex items-center justify-center gap-2 shadow-lg shadow-cyan-900/30"
                   >
-                    {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Smartphone className="w-4 h-4" />}
-                    <span>Send OTP to New Number</span>
+                    {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mail className="w-4 h-4" />}
+                    <span>Send Verification Email</span>
                   </button>
                 </div>
               )}
@@ -722,7 +743,7 @@ export default function ProfileView({ currentUserId, currentUserName, onLogout }
                     </span>
                     <h3 className="text-lg font-bold text-white mt-1">Verify New Mobile Number</h3>
                     <p className="text-xs text-slate-400">
-                      Enter the 4-digit code sent to <span className="font-mono text-cyan-300 font-bold">+91 {newPhoneInput}</span>
+                      Enter the 4-digit code sent to your email <span className="text-cyan-300 font-semibold">{currentUser?.email}</span> to confirm your new mobile <span className="font-mono text-slate-300">+91 {newPhoneInput}</span>.
                     </p>
                   </div>
 
