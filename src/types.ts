@@ -34,6 +34,7 @@ export interface League {
   contact?: string;          // organizer contact
   ownerName?: string;        // display name of host
   joinedBy?: string[];       // userIds who clicked Join
+  tournamentDate?: string;   // when the tournament will be conducted (date/schedule)
 }
 
 export interface Team {

@@ -76,7 +76,7 @@ export default function CreateMatchForm({ onCancel, onCreated, initialLeagueCode
   const currentUser = ownerId ? (state.users || []).find(u => u.id === ownerId) : null;
   const hasVerifiedMobile = Boolean(currentUser?.phone?.trim() && currentUser?.phoneVerified);
 
-  if (ownerId && !hasVerifiedMobile) {
+  if (!ownerId || !hasVerifiedMobile) {
     return (
       <div className="max-w-md mx-auto pt-10">
         <div className="bg-slate-900 border border-amber-500/30 rounded-3xl p-8 text-center shadow-2xl">

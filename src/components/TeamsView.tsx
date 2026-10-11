@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Trash2, Edit3, UserPlus, X, Check, Users, ChevronDown, ChevronUp, Camera, Upload } from 'lucide-react';
+import { Plus, Trash2, Edit3, UserPlus, X, Check, Users, ChevronDown, ChevronUp, Camera, Upload, AlertTriangle } from 'lucide-react';
 import { useApp } from '../store';
 import type { Team, Player } from '../types';
 import { compressImage } from '../utils/image';
@@ -25,6 +25,8 @@ export default function TeamsView({ isAdmin, currentUserId, isLoggedIn }: TeamsV
   const teams = currentUserId
     ? state.teams.filter(t => t.ownerId === currentUserId)
     : state.teams;
+  const currentUser = currentUserId ? (state.users || []).find(u => u.id === currentUserId) : null;
+  const hasVerifiedMobile = Boolean(currentUser?.phone?.trim() && currentUser?.phoneVerified);
   const [showForm, setShowForm] = useState(false);
   const [editTeam, setEditTeam] = useState<Team | null>(null);
   const [name, setName] = useState('');
@@ -91,6 +93,7 @@ export default function TeamsView({ isAdmin, currentUserId, isLoggedIn }: TeamsV
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!hasVerifiedMobile) return;
     if (!name.trim() || !shortName.trim()) return;
     if (editTeam) {
       dispatch({
@@ -119,6 +122,7 @@ export default function TeamsView({ isAdmin, currentUserId, isLoggedIn }: TeamsV
   }
 
   function addPlayer(teamId: string) {
+    if (!hasVerifiedMobile) return;
     if (!newPlayerName.trim()) return;
     const team = teams.find(t => t.id === teamId);
     if (!team) return;
@@ -175,6 +179,20 @@ export default function TeamsView({ isAdmin, currentUserId, isLoggedIn }: TeamsV
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {!hasVerifiedMobile ? (
+              <div className="text-center py-6 space-y-3">
+                <div className="w-12 h-12 bg-amber-500/10 border border-amber-500/20 rounded-xl flex items-center justify-center mx-auto text-amber-400">
+                  <AlertTriangle className="w-6 h-6" />
+                </div>
+                <h3 className="text-base font-bold text-white">Verified Mobile Required</h3>
+                <p className="text-xs text-slate-400 max-w-sm mx-auto">
+                  You must verify your mobile number with an Email OTP in your <span className="text-cyan-400 font-semibold">Profile</span> before creating teams.
+                </p>
+                <button type="button" onClick={resetForm} className="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-semibold hover:bg-slate-700">Close</button>
+              </div>
+            ) : (
+              <>
 
             {/* Team Logo Section */}
             <div className="bg-slate-950/40 border border-slate-800/80 rounded-xl p-3.5 flex items-center gap-4">
@@ -291,6 +309,8 @@ export default function TeamsView({ isAdmin, currentUserId, isLoggedIn }: TeamsV
                 <Check className="w-4 h-4" /> {editTeam ? 'Update' : 'Create'}
               </button>
             </div>
+            </>
+          )}
           </motion.form>
         )}
       </AnimatePresence>
@@ -406,6 +426,11 @@ export default function TeamsView({ isAdmin, currentUserId, isLoggedIn }: TeamsV
                         )}
 
                         {canManage && (
+                          !hasVerifiedMobile ? (
+                            <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-center">
+                              <p className="text-xs text-amber-300 font-medium">Verify your mobile number with Email OTP in Profile to add players.</p>
+                            </div>
+                          ) : (
                           <div className="bg-slate-950/40 border border-slate-800/80 rounded-xl p-3 space-y-2.5">
                             <p className="text-xs font-semibold text-slate-400">Add New Player</p>
                             <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
@@ -462,7 +487,7 @@ export default function TeamsView({ isAdmin, currentUserId, isLoggedIn }: TeamsV
                               Tap the camera icon to attach a photo for the player.
                             </p>
                           </div>
-                        )}
+                        ))}
 
                         {!canManage && team.players.length === 0 && (
                           <p className="text-xs text-slate-500 italic">No players added yet.</p>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Trash2, Play, Trophy, X, Check, Swords, MapPin, Calendar, Clock, BarChart3, Eye } from 'lucide-react';
+import { Plus, Trash2, Play, Trophy, X, Check, Swords, MapPin, Calendar, Clock, BarChart3, Eye, AlertTriangle } from 'lucide-react';
 import { useApp } from '../store';
 import type { Match, League } from '../types';
 
@@ -56,6 +56,8 @@ export default function MatchesView({ onScoreMatch, onViewStats, isAdmin, isGlob
   const myTeams = currentUserId
     ? allTeams.filter(t => t.ownerId === currentUserId)
     : allTeams;
+  const currentUser = currentUserId ? (state.users || []).find(u => u.id === currentUserId) : null;
+  const hasVerifiedMobile = Boolean(currentUser?.phone?.trim() && currentUser?.phoneVerified);
   const [showForm, setShowForm] = useState(false);
   const [formStep, setFormStep] = useState<1 | 2>(1);
   const [team1Id, setTeam1Id] = useState('');
@@ -100,6 +102,7 @@ export default function MatchesView({ onScoreMatch, onViewStats, isAdmin, isGlob
   }
 
   function handleCreateMatch() {
+    if (!hasVerifiedMobile) return;
     const t1 = isCreatingTeam1 ? customTeam1Name.trim() : team1Id;
     const t2 = isCreatingTeam2 ? customTeam2Name.trim() : team2Id;
     if (!t1 || !t2 || t1 === t2) return;
@@ -216,7 +219,26 @@ export default function MatchesView({ onScoreMatch, onViewStats, isAdmin, isGlob
               </button>
             </div>
 
-            {createdMatch ? (
+            {!hasVerifiedMobile ? (
+              <div className="py-6 text-center space-y-4">
+                <div className="w-16 h-16 bg-amber-500/10 border border-amber-500/20 rounded-2xl flex items-center justify-center mx-auto">
+                  <AlertTriangle className="w-8 h-8 text-amber-400" />
+                </div>
+                <h3 className="text-lg font-bold text-white">Verified Mobile Required</h3>
+                <p className="text-xs text-slate-400 max-w-sm mx-auto">
+                  You need to add and verify your mobile number with an Email OTP in your <span className="text-cyan-400 font-semibold">Profile</span> before creating matches.
+                </p>
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={resetForm}
+                    className="w-full py-3 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold rounded-xl transition-all shadow-lg"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            ) : createdMatch ? (
               <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
                 <div className="p-4 bg-cyan-500/10 border border-cyan-500/20 rounded-xl space-y-3">
                   <div className="flex items-center gap-2 text-cyan-400 font-semibold text-sm">

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Trophy, Plus, X, Trash2, ChevronDown, ChevronUp, Users, UserPlus, Swords, Play, Check, BarChart3 } from 'lucide-react';
+import { Trophy, Plus, X, Trash2, ChevronDown, ChevronUp, Users, UserPlus, Swords, Play, Check, BarChart3, AlertTriangle } from 'lucide-react';
 import { useApp } from '../store';
 import type { League, Team, Match } from '../types';
 
@@ -56,6 +56,8 @@ export default function LeaguesView({ isAdmin, isGlobalAdmin, focusLeagueId, inl
   const myTeams = currentUserId
     ? allTeams.filter(t => t.ownerId === currentUserId)
     : allTeams;
+  const currentUser = currentUserId ? (state.users || []).find(u => u.id === currentUserId) : null;
+  const hasVerifiedMobile = Boolean(currentUser?.phone?.trim() && currentUser?.phoneVerified);
   const [showForm, setShowForm] = useState(!!inlineCreate);
   const [name, setName] = useState('');
   const [expandedLeague, setExpandedLeague] = useState<string | null>(focusLeagueId || null);
@@ -86,6 +88,7 @@ export default function LeaguesView({ isAdmin, isGlobalAdmin, focusLeagueId, inl
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!hasVerifiedMobile) return;
     if (!name.trim()) return;
     const leagueId = uid();
     const code = generateLeagueCode();
@@ -99,6 +102,7 @@ export default function LeaguesView({ isAdmin, isGlobalAdmin, focusLeagueId, inl
   }
 
   function handleAddTeam(leagueId: string) {
+    if (!hasVerifiedMobile) return;
     if (!newTeamName.trim() || !newTeamShort.trim()) return;
     const team: Team = {
       id: uid(),
@@ -116,6 +120,7 @@ export default function LeaguesView({ isAdmin, isGlobalAdmin, focusLeagueId, inl
   }
 
   function handleAddPlayer(teamId: string) {
+    if (!hasVerifiedMobile) return;
     if (!newPlayerName.trim()) return;
     const team = allTeams.find(t => t.id === teamId);
     if (!team) return;
@@ -133,6 +138,7 @@ export default function LeaguesView({ isAdmin, isGlobalAdmin, focusLeagueId, inl
   }
 
   function handleCreateLeagueMatch(leagueId: string) {
+    if (!hasVerifiedMobile) return;
     const league = (leagues || []).find(l => l.id === leagueId);
     if (!league) return;
     const leagueTeams = myTeams.filter(t => t.leagueId === leagueId);
@@ -262,6 +268,17 @@ export default function LeaguesView({ isAdmin, isGlobalAdmin, focusLeagueId, inl
               )}
             </div>
           </div>
+        ) : !hasVerifiedMobile ? (
+          <div className="text-center py-6 space-y-3">
+            <div className="w-12 h-12 bg-amber-500/10 border border-amber-500/20 rounded-xl flex items-center justify-center mx-auto text-amber-400">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+            <h3 className="text-base font-bold text-white">Verified Mobile Required</h3>
+            <p className="text-xs text-slate-400">You must verify your mobile number with an Email OTP in your Profile before creating a league.</p>
+            {onDone && (
+              <button type="button" onClick={onDone} className="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-semibold hover:bg-slate-700">Go Back</button>
+            )}
+          </div>
         ) : (
           <>
             <h3 className="text-lg font-bold text-white mb-6">Create New League</h3>
@@ -300,15 +317,28 @@ export default function LeaguesView({ isAdmin, isGlobalAdmin, focusLeagueId, inl
           <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}
             className="bg-slate-900/80 border border-slate-800/80 rounded-2xl p-6 shadow-lg relative max-w-xl mx-auto">
             <button onClick={() => setShowForm(false)} className="absolute top-4 right-4 text-slate-500 hover:text-slate-300"><X className="w-5 h-5" /></button>
-            <h3 className="text-lg font-bold text-white mb-6">Create New League</h3>
-            <form onSubmit={handleSubmit} className="space-y-5">
-              <div>
-                <label className="block text-xs font-medium text-slate-400 mb-1.5">League Name</label>
-                <input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Summer Championship 2026"
-                  className="w-full bg-slate-950/50 border border-slate-700/50 rounded-xl px-4 py-3 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500/50 transition-all" />
+            {!hasVerifiedMobile ? (
+              <div className="text-center py-6 space-y-3">
+                <div className="w-12 h-12 bg-amber-500/10 border border-amber-500/20 rounded-xl flex items-center justify-center mx-auto text-amber-400">
+                  <AlertTriangle className="w-6 h-6" />
+                </div>
+                <h3 className="text-base font-bold text-white">Verified Mobile Required</h3>
+                <p className="text-xs text-slate-400">You must verify your mobile number with an Email OTP in your Profile before creating a league.</p>
+                <button type="button" onClick={() => setShowForm(false)} className="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-semibold hover:bg-slate-700">Close</button>
               </div>
-              <button type="submit" disabled={!name.trim()} className="w-full py-3.5 bg-cyan-500 text-white font-bold rounded-xl hover:bg-cyan-400 disabled:opacity-50 transition-colors mt-2">Create League</button>
-            </form>
+            ) : (
+              <>
+                <h3 className="text-lg font-bold text-white mb-6">Create New League</h3>
+                <form onSubmit={handleSubmit} className="space-y-5">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-400 mb-1.5">League Name</label>
+                    <input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Summer Championship 2026"
+                      className="w-full bg-slate-950/50 border border-slate-700/50 rounded-xl px-4 py-3 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500/50 transition-all" />
+                  </div>
+                  <button type="submit" disabled={!name.trim()} className="w-full py-3.5 bg-cyan-500 text-white font-bold rounded-xl hover:bg-cyan-400 disabled:opacity-50 transition-colors mt-2">Create League</button>
+                </form>
+              </>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
@@ -565,12 +595,23 @@ export default function LeaguesView({ isAdmin, isGlobalAdmin, focusLeagueId, inl
                                   </button>
                                 </div>
 
-                                {/* Step indicator */}
-                                <div className="flex items-center gap-2">
-                                  {[0,1,2].map(s => (
-                                    <div key={s} className={`flex-1 h-1 rounded-full transition-all ${s <= matchStep ? 'bg-cyan-500' : 'bg-slate-800'}`} />
-                                  ))}
-                                </div>
+                                {!hasVerifiedMobile ? (
+                                  <div className="text-center py-6 space-y-3">
+                                    <div className="w-12 h-12 bg-amber-500/10 border border-amber-500/20 rounded-xl flex items-center justify-center mx-auto text-amber-400">
+                                      <AlertTriangle className="w-6 h-6" />
+                                    </div>
+                                    <h3 className="text-base font-bold text-white">Verified Mobile Required</h3>
+                                    <p className="text-xs text-slate-400">You must verify your mobile number with an Email OTP in your Profile before creating a match.</p>
+                                    <button type="button" onClick={() => { setCreateMatchLeague(null); resetMatchForm(); }} className="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-semibold hover:bg-slate-700">Close</button>
+                                  </div>
+                                ) : (
+                                  <>
+                                    {/* Step indicator */}
+                                    <div className="flex items-center gap-2">
+                                      {[0,1,2].map(s => (
+                                        <div key={s} className={`flex-1 h-1 rounded-full transition-all ${s <= matchStep ? 'bg-cyan-500' : 'bg-slate-800'}`} />
+                                      ))}
+                                    </div>
 
                                 <AnimatePresence mode="wait">
                                   {/* Step 0: Teams */}
@@ -711,8 +752,10 @@ export default function LeaguesView({ isAdmin, isGlobalAdmin, focusLeagueId, inl
                                     </motion.div>
                                   )}
                                 </AnimatePresence>
-                              </motion.div>
+                              </>
                             )}
+                          </motion.div>
+                        )}
 
                             {/* Match Created Success */}
                             {createdMatchResult && createMatchLeague === league.id && (

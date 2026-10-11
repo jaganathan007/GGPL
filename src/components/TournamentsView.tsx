@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Trophy, ChevronDown, ChevronUp, Swords, X, Check,
   Users, Search, MapPin, Phone, IndianRupee, Layers, ArrowLeft,
-  ListOrdered, Star, UserCheck,
+  ListOrdered, Star, UserCheck, Calendar, AlertTriangle,
 } from 'lucide-react';
 import { useApp } from '../store';
 import type { League, Match } from '../types';
@@ -50,6 +50,7 @@ export default function TournamentsView({ currentUserId, currentUserName, isLogg
   const [hostEntryFee, setHostEntryFee] = useState('');
   const [hostBallType, setHostBallType] = useState('');
   const [hostContact, setHostContact] = useState('');
+  const [hostTournamentDate, setHostTournamentDate] = useState('');
 
   const browseList = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -61,7 +62,7 @@ export default function TournamentsView({ currentUserId, currentUserName, isLogg
   function resetHost() {
     setHostName(''); setHostLocation(''); setHostPrizeCount(1);
     setHostPrizes(['', '', '', '', '']); setHostEntryFee('');
-    setHostBallType(''); setHostContact(''); setCreatedTournament(null);
+    setHostBallType(''); setHostContact(''); setHostTournamentDate(''); setCreatedTournament(null);
   }
 
   function handleHost(e: React.FormEvent) {
@@ -73,7 +74,8 @@ export default function TournamentsView({ currentUserId, currentUserName, isLogg
       ownerId: currentUserId, ownerName: currentUserName, isTournament: true,
       location: hostLocation.trim() || undefined, prizeCount: hostPrizeCount, prizes,
       entryFee: Number(hostEntryFee) || undefined,
-      ballType: hostBallType || undefined, contact: hostContact.trim() || undefined,
+      ballType: hostBallType.trim() || undefined, contact: hostContact.trim() || undefined,
+      tournamentDate: hostTournamentDate.trim() || undefined,
       joinedBy: [],
     };
     dispatch({ type: 'ADD_LEAGUE', payload: t });
@@ -110,10 +112,37 @@ export default function TournamentsView({ currentUserId, currentUserName, isLogg
   const teamShort = (id: string) => teams.find((t) => t.id === id)?.shortName || '??';
   const teamColor = (id: string) => teams.find((t) => t.id === id)?.color || '#64748b';
   const teamLogo = (id: string) => teams.find((t) => t.id === id)?.logo;
+  const currentUser = currentUserId ? (state.users || []).find((u) => u.id === currentUserId) : null;
+  const hasVerifiedMobile = Boolean(currentUser?.phone?.trim() && currentUser?.phoneVerified);
   const canAct = isLoggedIn || isAdmin;
 
   // ── HOST FORM ──────────────────────────────────────────────────────────────
   if (mode === 'host') {
+    if (!currentUserId || !hasVerifiedMobile) {
+      return (
+        <div className="space-y-5 max-w-lg mx-auto">
+          <button onClick={() => { setMode('landing'); resetHost(); }} className="flex items-center gap-2 text-slate-400 hover:text-white text-sm font-semibold transition-colors">
+            <ArrowLeft className="w-4 h-4" /> Back
+          </button>
+          <div className="bg-slate-900 border border-amber-500/30 rounded-3xl p-8 text-center shadow-2xl">
+            <div className="w-16 h-16 bg-amber-500/10 border border-amber-500/20 rounded-2xl flex items-center justify-center mx-auto mb-4">
+              <AlertTriangle className="w-8 h-8 text-amber-400" />
+            </div>
+            <h2 className="text-xl font-bold text-white mb-2">Verified Mobile Required</h2>
+            <p className="text-slate-400 text-sm mb-6">
+              You need to add and verify your mobile number with an Email OTP in your <span className="text-cyan-400 font-semibold">Profile</span> before hosting a tournament.
+            </p>
+            <button
+              onClick={() => { setMode('landing'); resetHost(); }}
+              className="w-full py-3 bg-gradient-to-r from-amber-500 to-orange-500 text-white font-bold rounded-xl transition-all shadow-lg"
+            >
+              Go Back
+            </button>
+          </div>
+        </div>
+      );
+    }
+
     if (createdTournament) {
       return (
         <div className="space-y-5 max-w-lg mx-auto">
@@ -147,6 +176,14 @@ export default function TournamentsView({ currentUserId, currentUserName, isLogg
             <label className="block text-xs font-semibold text-slate-400 mb-1.5">Tournament Name *</label>
             <input autoFocus value={hostName} onChange={(e) => setHostName(e.target.value)} required placeholder="e.g. Summer Cup 2026"
               className="w-full bg-slate-900/70 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-amber-500/60 transition-all" />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-400 mb-1.5">When will the tournament be conducted? (Date / Schedule) *</label>
+            <div className="flex items-center gap-2 bg-slate-900/70 border border-slate-700/60 rounded-xl px-4 py-3">
+              <Calendar className="w-3.5 h-3.5 text-slate-500 flex-shrink-0" />
+              <input value={hostTournamentDate} onChange={(e) => setHostTournamentDate(e.target.value)} placeholder="e.g. 25 Oct 2026, 9:00 AM onwards (or Every Weekend)"
+                className="flex-1 bg-transparent text-sm text-white placeholder-slate-600 focus:outline-none" />
+            </div>
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-400 mb-1.5">Location</label>
@@ -187,13 +224,21 @@ export default function TournamentsView({ currentUserId, currentUserName, isLogg
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-400 mb-2">Ball Type</label>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 mb-2">
               {BALL_TYPES.map((bt) => (
                 <button key={bt} type="button" onClick={() => setHostBallType(hostBallType === bt ? '' : bt)}
                   className={'px-3 py-1.5 text-xs font-semibold rounded-lg transition-all border ' + (hostBallType === bt ? 'bg-amber-500 text-slate-900 border-amber-500' : 'bg-slate-800 text-slate-300 border-slate-700 hover:border-amber-500/40')}>
                   {bt}
                 </button>
               ))}
+            </div>
+            <div className="flex items-center gap-2 bg-slate-900/70 border border-slate-700/60 rounded-xl px-4 py-2.5">
+              <input
+                value={hostBallType}
+                onChange={(e) => setHostBallType(e.target.value)}
+                placeholder="Or type your ball type / local slang (e.g. Vicky, Nivia, Heavy Tennis, Rubber...)"
+                className="flex-1 bg-transparent text-sm text-white placeholder-slate-600 focus:outline-none"
+              />
             </div>
           </div>
           <div>
@@ -314,6 +359,7 @@ export default function TournamentsView({ currentUserId, currentUserName, isLogg
             {/* Info grid */}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <InfoCell icon={<span className="font-mono text-amber-400 text-xs font-bold">{t.code}</span>} label="Tournament Code" />
+              {t.tournamentDate && <InfoCell icon={<Calendar className="w-4 h-4 text-amber-400" />} label="Schedule" value={t.tournamentDate} />}
               {t.location && <InfoCell icon={<MapPin className="w-4 h-4 text-cyan-400" />} label="Location" value={t.location} />}
               {t.ballType && <InfoCell icon={<Layers className="w-4 h-4 text-purple-400" />} label="Ball Type" value={t.ballType} />}
               {t.entryFee !== undefined && <InfoCell icon={<IndianRupee className="w-4 h-4 text-green-400" />} label="Entry Fee" value={t.entryFee > 0 ? t.entryFee.toLocaleString() + ' / team' : 'Free'} />}
@@ -477,6 +523,7 @@ function TCard({ t, onClick, isOwner, hasJoined, onDelete }: {
             {joinCount > 0 && <span className="text-[10px] text-slate-500">{joinCount} joined</span>}
           </div>
           <div className="flex flex-wrap gap-1.5 mt-1.5">
+            {t.tournamentDate && <span className="text-[10px] bg-amber-500/15 text-amber-300 border border-amber-500/20 px-2 py-0.5 rounded-md flex items-center gap-1 font-medium"><Calendar className="w-2.5 h-2.5 text-amber-400" />{t.tournamentDate}</span>}
             {t.entryFee !== undefined && t.entryFee > 0 && <span className="text-[10px] bg-slate-800/60 text-slate-300 px-2 py-0.5 rounded-md flex items-center gap-0.5"><IndianRupee className="w-2.5 h-2.5" />{t.entryFee}/team</span>}
             {t.ballType && <span className="text-[10px] bg-slate-800/60 text-slate-300 px-2 py-0.5 rounded-md">{t.ballType}</span>}
             {t.prizes && t.prizes[0] > 0 && <span className="text-[10px] bg-amber-500/10 text-amber-400 px-2 py-0.5 rounded-md">1st: {t.prizes[0].toLocaleString()}</span>}
