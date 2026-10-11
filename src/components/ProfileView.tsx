@@ -59,7 +59,6 @@ export default function ProfileView({ currentUserId, currentUserName, onLogout }
   const [expectedOtp, setExpectedOtp] = useState('');
   const [flowError, setFlowError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [simulatedInfo, setSimulatedInfo] = useState<string | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
 
   // Resend countdown timer
@@ -116,7 +115,6 @@ export default function ProfileView({ currentUserId, currentUserName, onLogout }
     setExpectedOtp('');
     setFlowError('');
     setLoading(false);
-    setSimulatedInfo(null);
   }
 
   // --- FLOW 1: Initial Phone Verification (OTP sent to user's email) ---
@@ -200,7 +198,6 @@ export default function ProfileView({ currentUserId, currentUserName, onLogout }
     // Old number verified! Move to step 2: Enter new phone
     setFlowError('');
     setOtpInput('');
-    setSimulatedInfo(null);
     setFlow('change_new_input');
   }
 
@@ -292,7 +289,7 @@ export default function ProfileView({ currentUserId, currentUserName, onLogout }
                   Mobile Number Verification Required
                 </p>
                 <p className="text-[11px] text-amber-300/80 mt-0.5">
-                  Verify your mobile number via SMS OTP to create matches and enable phone login.
+                  Verify your mobile number via Email OTP to create matches and enable phone login.
                 </p>
               </div>
             </div>
@@ -384,7 +381,7 @@ export default function ProfileView({ currentUserId, currentUserName, onLogout }
                     }}
                     className="mt-2 text-xs font-semibold text-cyan-400 hover:text-cyan-300 flex items-center gap-1 transition-colors"
                   >
-                    <Smartphone className="w-3.5 h-3.5" /> Change Mobile Number
+                    <Phone className="w-3.5 h-3.5" /> Change Mobile Number
                   </button>
                 </div>
               ) : (
@@ -401,8 +398,8 @@ export default function ProfileView({ currentUserId, currentUserName, onLogout }
                     }}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-cyan-950/40"
                   >
-                    <KeyRound className="w-3.5 h-3.5" />
-                    <span>{currentUser?.phone ? 'Verify Mobile with OTP' : 'Add & Verify Mobile'}</span>
+                    <Mail className="w-3.5 h-3.5" />
+                    <span>{currentUser?.phone ? 'Verify via Email OTP' : 'Add Mobile & Verify'}</span>
                   </button>
                 </div>
               )}
@@ -486,16 +483,6 @@ export default function ProfileView({ currentUserId, currentUserName, onLogout }
               >
                 <X className="w-5 h-5" />
               </button>
-
-              {/* Dev/Simulation Mode Banner */}
-              {simulatedInfo && (
-                <div className="mb-4 bg-cyan-500/10 border border-cyan-500/30 rounded-xl p-3 text-xs text-cyan-300">
-                  <div className="font-bold flex items-center gap-1.5 mb-0.5">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-cyan-400" /> Fast2SMS Demo Mode
-                  </div>
-                  <p>{simulatedInfo}</p>
-                </div>
-              )}
 
               {/* ───────────────────────────────────────────────────────────── */}
               {/* STEP: Initial Phone Input                                    */}

@@ -87,7 +87,7 @@ export default function CreateMatchForm({ onCancel, onCreated, initialLeagueCode
           </div>
           <h2 className="text-xl font-bold text-white mb-2">Verified Mobile Required</h2>
           <p className="text-slate-400 text-sm mb-6">
-            You need to add and verify your mobile number with an SMS OTP before creating a match. Please go to your <span className="text-cyan-400 font-semibold">Profile</span> to complete verification.
+            You need to add and verify your mobile number with an Email OTP before creating a match. Please go to your <span className="text-cyan-400 font-semibold">Profile</span> to complete verification.
           </p>
           <button
             onClick={onCancel}
