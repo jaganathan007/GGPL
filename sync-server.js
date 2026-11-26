@@ -139,6 +139,30 @@ async function handleRequest(req, res) {
     return;
   }
 
+  // ── View all data ──────────────────────────────────────────────────────────
+  if (req.method === 'GET' && req.url === '/api/data') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(globalState, null, 2));
+    return;
+  }
+
+  // ── View only users ────────────────────────────────────────────────────────
+  if (req.method === 'GET' && req.url === '/api/users') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({
+      total: (globalState.users || []).length,
+      users: (globalState.users || []).map(u => ({
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        phone: u.phone,
+        role: u.role,
+        teamId: u.teamId,
+      }))
+    }, null, 2));
+    return;
+  }
+
   res.writeHead(404); res.end();
 }
 
@@ -189,6 +213,8 @@ httpServer.listen(PORT, () => {
 ║   HTTP + WS  → port ${PORT}              ║
 ║   Health     → GET /health              ║
 ║   Email API  → POST /api/send-otp       ║
+║   All Data   → GET /api/data            ║
+║   Users      → GET /api/users           ║
 ╚══════════════════════════════════════════╝
   `);
 });
