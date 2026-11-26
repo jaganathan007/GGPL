@@ -51,6 +51,68 @@ export default function ProfileView({ currentUserId, currentUserName, onLogout }
   const [location, setLocation] = useState(currentUser?.location || '');
   const [saved, setSaved] = useState(false);
 
+  // GPS location
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [gpsError, setGpsError] = useState('');
+
+  async function handleDetectLocation() {
+    if (!navigator.geolocation) {
+      setGpsError('Geolocation is not supported by your browser.');
+      return;
+    }
+    setGpsLoading(true);
+    setGpsError('');
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const { latitude, longitude } = pos.coords;
+        try {
+          // Reverse geocode using free API
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}&format=json`
+          );
+          const data = await res.json();
+          const city =
+            data.address?.city ||
+            data.address?.town ||
+            data.address?.village ||
+            data.address?.county ||
+            '';
+          const state = data.address?.state || '';
+          const readable = [city, state].filter(Boolean).join(', ') || data.display_name || `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+          setLocation(readable);
+          // Auto-save lat/lng + location label
+          if (currentUser) {
+            dispatch({
+              type: 'UPDATE_USER',
+              payload: { ...currentUser, location: readable, lat: latitude, lng: longitude },
+            });
+          }
+          setSaved(true);
+          setTimeout(() => setSaved(false), 2500);
+        } catch {
+          // Fallback: just store coordinates
+          const readable = `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+          setLocation(readable);
+          if (currentUser) {
+            dispatch({
+              type: 'UPDATE_USER',
+              payload: { ...currentUser, location: readable, lat: latitude, lng: longitude },
+            });
+          }
+        }
+        setGpsLoading(false);
+        setEditing(false);
+      },
+      (err) => {
+        setGpsLoading(false);
+        if (err.code === 1) setGpsError('Location access denied. Please allow it in browser settings.');
+        else if (err.code === 2) setGpsError('Location unavailable. Try again.');
+        else setGpsError('Timed out getting location. Try again.');
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
+  }
+
   // Mobile Verification Flow State
   const [flow, setFlow] = useState<VerificationFlow>('none');
   const [phoneInput, setPhoneInput] = useState('');
@@ -407,24 +469,51 @@ export default function ProfileView({ currentUserId, currentUserName, onLogout }
           </div>
 
           {/* Location */}
-          <div className="flex items-center gap-3 px-5 py-4">
-            <div className="w-8 h-8 rounded-xl bg-slate-800/80 flex items-center justify-center flex-shrink-0">
+          <div className="flex items-start gap-3 px-5 py-4">
+            <div className="w-8 h-8 rounded-xl bg-slate-800/80 flex items-center justify-center flex-shrink-0 mt-1">
               <MapPin className="w-4 h-4 text-slate-400" />
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-0.5">Location</p>
+              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Location</p>
               {editing ? (
-                <input
-                  type="text"
-                  value={location}
-                  onChange={e => setLocation(e.target.value)}
-                  placeholder="e.g. Chennai, Tamil Nadu"
-                  className="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition-colors"
-                />
+                <div className="space-y-2">
+                  <input
+                    type="text"
+                    value={location}
+                    onChange={e => setLocation(e.target.value)}
+                    placeholder="e.g. Chennai, Tamil Nadu"
+                    className="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition-colors"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleDetectLocation}
+                    disabled={gpsLoading}
+                    className="w-full flex items-center justify-center gap-2 py-2 bg-gradient-to-r from-emerald-500/20 to-teal-500/20 hover:from-emerald-500/30 hover:to-teal-500/30 border border-emerald-500/30 hover:border-emerald-500/50 text-emerald-300 hover:text-emerald-200 text-xs font-semibold rounded-xl transition-all"
+                  >
+                    {gpsLoading ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <MapPin className="w-3.5 h-3.5" />
+                    )}
+                    {gpsLoading ? 'Detecting your location…' : '📍 Use My Precise Location'}
+                  </button>
+                  {gpsError && (
+                    <p className="text-xs text-rose-400 bg-rose-500/10 border border-rose-500/20 rounded-lg py-2 px-3">
+                      {gpsError}
+                    </p>
+                  )}
+                </div>
               ) : (
-                <p className={`text-sm font-semibold ${currentUser?.location ? 'text-white' : 'text-slate-500 italic'}`}>
-                  {currentUser?.location || 'Not added yet'}
-                </p>
+                <div className="space-y-1">
+                  <p className={`text-sm font-semibold ${currentUser?.location ? 'text-white' : 'text-slate-500 italic'}`}>
+                    {currentUser?.location || 'Not added yet'}
+                  </p>
+                  {currentUser?.lat && currentUser?.lng && (
+                    <p className="text-[10px] text-slate-500 font-mono">
+                      📍 {currentUser.lat.toFixed(5)}, {currentUser.lng.toFixed(5)}
+                    </p>
+                  )}
+                </div>
               )}
             </div>
           </div>

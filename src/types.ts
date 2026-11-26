@@ -14,6 +14,8 @@ export interface User {
   phone?: string;
   phoneVerified?: boolean;
   location?: string;
+  lat?: number;
+  lng?: number;
   passwordHash: string;
   createdAt: string;
 }
