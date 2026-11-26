@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { User, Users, ChevronRight, ArrowLeft } from 'lucide-react';
+import { User, Users, ChevronRight, ArrowLeft, MapPin, Navigation } from 'lucide-react';
 import { useApp } from '../store';
+import { haversineKm } from '../utils/geo';
 
 interface Props {
   currentUserId?: string;
@@ -22,9 +23,45 @@ interface PlayerFull {
 
 export default function PlayersView({ currentUserId, isLoggedIn, onNavigateToTeams }: Props) {
   const { state } = useApp();
-  const { teams, matches } = state;
+  const { teams, matches, users } = state;
   const myTeams = currentUserId ? teams.filter((t) => t.ownerId === currentUserId) : teams;
   const [selectedPlayer, setSelectedPlayer] = useState<PlayerFull | null>(null);
+
+  const currentUser = currentUserId ? (users || []).find((u) => u.id === currentUserId) : null;
+
+  const nearbyUsers = useMemo(() => {
+    if (!currentUser || (!currentUser.lat && !currentUser.lng && !currentUser.location)) return [];
+    const userCity = currentUser.location?.split(',')[0]?.trim().toLowerCase() || '';
+    const results: { user: NonNullable<typeof currentUser>; distKm: number | null; userTeams: typeof teams }[] = [];
+
+    for (const u of users || []) {
+      if (u.id === currentUser.id) continue;
+      let distKm: number | null = null;
+      let matched = false;
+
+      if (currentUser.lat != null && currentUser.lng != null && u.lat != null && u.lng != null) {
+        distKm = haversineKm(currentUser.lat, currentUser.lng, u.lat, u.lng);
+        if (distKm <= 100) matched = true;
+      } else if (userCity && userCity.length >= 3 && (u.location || '').toLowerCase().includes(userCity)) {
+        matched = true;
+      }
+
+      if (matched) {
+        results.push({
+          user: u,
+          distKm,
+          userTeams: teams.filter((t) => t.ownerId === u.id),
+        });
+      }
+    }
+
+    return results.sort((a, b) => {
+      if (a.distKm != null && b.distKm != null) return a.distKm - b.distKm;
+      if (a.distKm != null) return -1;
+      if (b.distKm != null) return 1;
+      return 0;
+    });
+  }, [users, teams, currentUser]);
 
   function getStats(playerId: string) {
     let innings = 0, runs = 0, balls = 0, fours = 0, sixes = 0, hs = 0, notOuts = 0;
@@ -66,6 +103,97 @@ export default function PlayersView({ currentUserId, isLoggedIn, onNavigateToTea
 
   const totalPlayers = myTeams.reduce((s, t) => s + t.players.length, 0);
 
+  const nearbySection = nearbyUsers.length > 0 ? (
+    <motion.div
+      initial={{ opacity: 0, y: -8 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="bg-gradient-to-br from-cyan-900/35 to-blue-900/20 border border-cyan-500/30 rounded-2xl p-4 space-y-3"
+    >
+      <div className="flex items-center gap-2">
+        <div className="w-7 h-7 rounded-xl bg-cyan-500/20 flex items-center justify-center">
+          <Navigation className="w-3.5 h-3.5 text-cyan-400" />
+        </div>
+        <div>
+          <p className="text-xs font-bold text-cyan-300 uppercase tracking-widest">📍 Players Near You</p>
+          <p className="text-[10px] text-slate-400">
+            {nearbyUsers.length} player{nearbyUsers.length !== 1 ? 's' : ''} near {currentUser?.location || 'your location'}
+          </p>
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        {nearbyUsers.map(({ user: u, distKm, userTeams }) => (
+          <div
+            key={u.id}
+            className="bg-slate-900/60 border border-slate-800/60 rounded-xl p-3 space-y-2.5"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-full bg-gradient-to-br from-cyan-500/30 to-blue-600/30 border border-cyan-500/40 flex items-center justify-center text-white text-sm font-bold flex-shrink-0">
+                  {u.name.charAt(0).toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-white truncate">{u.name}</p>
+                  {u.location && (
+                    <p className="text-[11px] text-slate-400 flex items-center gap-1 truncate">
+                      <MapPin className="w-3 h-3 text-cyan-400 flex-shrink-0" />
+                      {u.location}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <span className="text-xs font-bold text-cyan-300 bg-cyan-500/10 border border-cyan-500/20 px-2 py-0.5 rounded-lg flex-shrink-0">
+                {distKm != null
+                  ? (distKm < 1 ? '< 1 km' : `${distKm.toFixed(1)} km`)
+                  : 'In your city'}
+              </span>
+            </div>
+
+            {userTeams.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-1 border-t border-slate-800/60">
+                {userTeams.map((t) =>
+                  t.players.length > 0 ? (
+                    t.players.map((p) => {
+                      const pf: PlayerFull = {
+                        id: p.id,
+                        name: p.name,
+                        photo: p.photo,
+                        teamId: t.id,
+                        teamName: t.name,
+                        teamColor: t.color,
+                        teamShort: t.shortName,
+                        teamLogo: t.logo,
+                      };
+                      return (
+                        <button
+                          key={p.id}
+                          onClick={() => setSelectedPlayer(pf)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/50 rounded-lg text-[11px] text-slate-200 transition-colors"
+                        >
+                          <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: t.color }} />
+                          <span className="font-medium">{p.name}</span>
+                          <span className="text-slate-500">({t.shortName})</span>
+                        </button>
+                      );
+                    })
+                  ) : (
+                    <span
+                      key={t.id}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-800/50 border border-slate-800 rounded-lg text-[11px] text-slate-400"
+                    >
+                      <span className="w-2 h-2 rounded-full" style={{ background: t.color }} />
+                      {t.name}
+                    </span>
+                  )
+                )}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </motion.div>
+  ) : null;
+
   if (myTeams.length === 0) {
     return (
       <div className="space-y-5">
@@ -73,9 +201,10 @@ export default function PlayersView({ currentUserId, isLoggedIn, onNavigateToTea
           <h2 className="text-xl font-bold text-white flex items-center gap-2">
             <User className="w-5 h-5 text-cyan-400" /> Players
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5">Players from your teams</p>
+          <p className="text-xs text-slate-400 mt-0.5">Players from your teams & nearby</p>
         </div>
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-center py-16">
+        {nearbySection}
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-center py-12">
           <div className="w-16 h-16 bg-slate-800/60 rounded-2xl flex items-center justify-center mx-auto mb-4">
             <Users className="w-7 h-7 text-slate-500" />
           </div>
@@ -214,6 +343,8 @@ export default function PlayersView({ currentUserId, isLoggedIn, onNavigateToTea
           {totalPlayers} player{totalPlayers !== 1 ? 's' : ''} across {myTeams.length} team{myTeams.length !== 1 ? 's' : ''} — tap a player to see their full profile
         </p>
       </div>
+
+      {nearbySection}
 
       {myTeams.map((team) => (
         <div key={team.id} className="space-y-2">
