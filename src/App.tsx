@@ -15,6 +15,7 @@ import TournamentsView from './components/TournamentsView';
 import PlayersView from './components/PlayersView';
 import StatsView from './components/StatsView';
 import ProfileView from './components/ProfileView';
+import MapView from './components/MapView';
 
 export default function App() {
   const { state } = useApp();
@@ -215,6 +216,7 @@ export default function App() {
     { id: 'leagues', label: 'Leagues', icon: Trophy },
     { id: 'tournaments', label: 'Tournaments', icon: Trophy },
     { id: 'players', label: 'Players', icon: User },
+    { id: 'map', label: 'Map View', icon: MapPin },
     { id: 'statistics', label: 'Statistics', icon: BarChart3 },
     ...(isLoggedIn ? [{ id: 'profile', label: 'Profile', icon: User }] : []),
   ];
@@ -337,6 +339,15 @@ export default function App() {
             currentUserId={currentUserId || undefined}
             isLoggedIn={isLoggedIn}
             onNavigateToTeams={() => handleNavigate('teams')}
+          />
+        );
+
+      case 'map':
+        return (
+          <MapView
+            currentUserId={currentUserId || undefined}
+            onViewStats={setStatsMatchId}
+            onNavigate={handleNavigate}
           />
         );
 
