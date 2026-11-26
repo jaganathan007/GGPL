@@ -3,10 +3,11 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Trophy, ChevronDown, ChevronUp, Swords, X, Check,
   Users, Search, MapPin, Phone, IndianRupee, Layers, ArrowLeft,
-  ListOrdered, Star, UserCheck, Calendar, AlertTriangle,
+  ListOrdered, Star, UserCheck, Calendar, AlertTriangle, Navigation,
 } from 'lucide-react';
 import { useApp } from '../store';
 import type { League, Match } from '../types';
+import { haversineKm, geocodeLocation } from '../utils/geo';
 
 function uid(): string { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 function generateCode(): string { return Math.random().toString(36).slice(2, 8).toUpperCase(); }
@@ -80,6 +81,17 @@ export default function TournamentsView({ currentUserId, currentUserName, isLogg
     };
     dispatch({ type: 'ADD_LEAGUE', payload: t });
     setCreatedTournament(t);
+
+    if (hostLocation.trim()) {
+      geocodeLocation(hostLocation.trim()).then((coords) => {
+        if (coords) {
+          dispatch({
+            type: 'UPDATE_LEAGUE',
+            payload: { ...t, locationLat: coords.lat, locationLng: coords.lng },
+          });
+        }
+      });
+    }
   }
 
   function handleJoin(tournament: League) {
@@ -115,6 +127,31 @@ export default function TournamentsView({ currentUserId, currentUserName, isLogg
   const currentUser = currentUserId ? (state.users || []).find((u) => u.id === currentUserId) : null;
   const hasVerifiedMobile = Boolean(currentUser?.phone?.trim() && currentUser?.phoneVerified);
   const canAct = isLoggedIn || isAdmin;
+
+  // ── Nearby tournaments: within 100 km by GPS, or matching city name ────────
+  const nearbyTournaments = useMemo(() => {
+    if (!currentUser?.lat && !currentUser?.lng && !currentUser?.location) return [];
+    const userCity = currentUser.location?.split(',')[0]?.trim().toLowerCase() || '';
+    const results: { tournament: League; distKm: number | null }[] = [];
+
+    for (const t of allTournaments) {
+      if (currentUser.lat != null && currentUser.lng != null && t.locationLat != null && t.locationLng != null) {
+        const distKm = haversineKm(currentUser.lat, currentUser.lng, t.locationLat, t.locationLng);
+        if (distKm <= 100) {
+          results.push({ tournament: t, distKm });
+        }
+      } else if (userCity && userCity.length >= 3 && (t.location || '').toLowerCase().includes(userCity)) {
+        results.push({ tournament: t, distKm: null });
+      }
+    }
+
+    return results.sort((a, b) => {
+      if (a.distKm != null && b.distKm != null) return a.distKm - b.distKm;
+      if (a.distKm != null) return -1;
+      if (b.distKm != null) return 1;
+      return 0;
+    });
+  }, [allTournaments, currentUser]);
 
   // ── HOST FORM ──────────────────────────────────────────────────────────────
   if (mode === 'host') {
@@ -457,6 +494,64 @@ export default function TournamentsView({ currentUserId, currentUserName, isLogg
           </button>
         )}
       </div>
+
+      {/* 📍 Nearby Tournaments Banner */}
+      {nearbyTournaments.length > 0 && !searchQuery && (
+        <motion.div
+          initial={{ opacity: 0, y: -8 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="bg-gradient-to-br from-amber-900/35 to-orange-900/20 border border-amber-500/30 rounded-2xl p-4 space-y-3"
+        >
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-xl bg-amber-500/20 flex items-center justify-center">
+              <Navigation className="w-3.5 h-3.5 text-amber-400" />
+            </div>
+            <div>
+              <p className="text-xs font-bold text-amber-300 uppercase tracking-widest">📍 Nearby Tournaments</p>
+              <p className="text-[10px] text-slate-400">
+                Near {currentUser?.location || 'your location'}
+              </p>
+            </div>
+          </div>
+          <div className="space-y-2">
+            {nearbyTournaments.map(({ tournament: t, distKm }) => (
+              <div
+                key={t.id}
+                onClick={() => { setSelectedTournament(t); setMode('detail'); }}
+                className="bg-slate-900/60 border border-slate-800/60 hover:border-amber-500/40 rounded-xl px-4 py-3 flex items-center justify-between gap-3 cursor-pointer transition-all"
+              >
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-bold text-white truncate">{t.name}</p>
+                  {t.location && (
+                    <p className="text-[11px] text-slate-400 mt-0.5 flex items-center gap-1.5 truncate">
+                      <MapPin className="w-3 h-3 text-amber-400 flex-shrink-0" />
+                      {t.location}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap gap-1.5 mt-1">
+                    {t.tournamentDate && (
+                      <span className="text-[10px] text-amber-300/90 flex items-center gap-1">
+                        <Calendar className="w-2.5 h-2.5" /> {t.tournamentDate}
+                      </span>
+                    )}
+                    {t.entryFee !== undefined && t.entryFee > 0 && (
+                      <span className="text-[10px] text-slate-400">· ₹{t.entryFee}/team</span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-col items-end gap-1 flex-shrink-0">
+                  <span className="text-xs font-bold text-amber-300 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-lg">
+                    {distKm != null
+                      ? (distKm < 1 ? '< 1 km' : `${distKm.toFixed(1)} km`)
+                      : 'In your city'}
+                  </span>
+                  <span className="text-[10px] text-cyan-400 font-semibold">View →</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </motion.div>
+      )}
 
       {/* All / Search results */}
       <div className="space-y-2">

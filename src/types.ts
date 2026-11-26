@@ -29,6 +29,8 @@ export interface League {
   isTournament?: boolean;
   // Tournament-specific details
   location?: string;
+  locationLat?: number;
+  locationLng?: number;
   prizeCount?: number;       // number of prize positions (1, 2, 3, etc.)
   prizes?: number[];         // prize amounts per position [1st, 2nd, 3rd, ...]
   entryFee?: number;         // per team entry fee
