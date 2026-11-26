@@ -106,6 +106,8 @@ export interface Match {
   date: string;
   time?: string;
   venue: string;
+  venueLat?: number;
+  venueLng?: number;
   totalOvers: number;
   innings: Innings[];
   isComplete: boolean;

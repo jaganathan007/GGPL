@@ -1,8 +1,33 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Trash2, Play, Trophy, X, Check, Swords, MapPin, Calendar, Clock, BarChart3, Eye, AlertTriangle } from 'lucide-react';
+import { Plus, Trash2, Play, Trophy, X, Check, Swords, MapPin, Calendar, Clock, BarChart3, Eye, AlertTriangle, Navigation } from 'lucide-react';
 import { useApp } from '../store';
 import type { Match, League } from '../types';
+
+// ── Haversine distance (km) between two lat/lng points ───────────────────────
+function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLng = ((lng2 - lng1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+// ── Geocode a venue string → { lat, lng } via Nominatim ──────────────────────
+async function geocodeVenue(venue: string): Promise<{ lat: number; lng: number } | null> {
+  try {
+    const r = await fetch(
+      `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(venue)}&format=json&limit=1`
+    );
+    const data = await r.json();
+    if (data?.[0]) return { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
+  } catch { /* ignore */ }
+  return null;
+}
 
 function uid(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -168,6 +193,17 @@ export default function MatchesView({ onScoreMatch, onViewStats, isAdmin, isGlob
 
     dispatch({ type: 'ADD_MATCH', payload: newMatch });
     setCreatedMatch(newMatch);
+
+    // Geocode venue in background and patch match with coords
+    const venueStr = venue.trim() || 'Local Ground';
+    geocodeVenue(venueStr).then(coords => {
+      if (coords) {
+        dispatch({
+          type: 'UPDATE_MATCH',
+          payload: { ...newMatch, venueLat: coords.lat, venueLng: coords.lng },
+        });
+      }
+    });
   }
 
   // Categorize matches
@@ -181,6 +217,19 @@ export default function MatchesView({ onScoreMatch, onViewStats, isAdmin, isGlob
 
   const liveMatches = matches.filter(m => !m.isComplete && m.innings.length > 0);
   const completedMatches = matches.filter(m => m.isComplete);
+
+  // ── Nearby matches: upcoming matches within 100 km, sorted by distance ──────
+  const nearbyMatches = (() => {
+    if (!currentUser?.lat || !currentUser?.lng) return [];
+    return upcomingMatches
+      .filter(m => m.venueLat != null && m.venueLng != null)
+      .map(m => ({
+        match: m,
+        distKm: haversineKm(currentUser.lat!, currentUser.lng!, m.venueLat!, m.venueLng!),
+      }))
+      .filter(({ distKm }) => distKm <= 100)
+      .sort((a, b) => a.distKm - b.distKm);
+  })();
 
   const showUpcoming = filter === 'all' || filter === 'upcoming';
   const showLive = filter === 'all' || filter === 'live';
@@ -198,6 +247,62 @@ export default function MatchesView({ onScoreMatch, onViewStats, isAdmin, isGlob
             {filter === 'all' && `${matches.length} total matches`}
           </p>
         </div>
+      )}
+
+      {/* ── 📍 Nearby Matches Banner ─────────────────────────────────────── */}
+      {nearbyMatches.length > 0 && !showForm && (filter === 'all' || filter === 'upcoming') && (
+        <motion.div
+          initial={{ opacity: 0, y: -8 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="bg-gradient-to-br from-emerald-900/40 to-teal-900/30 border border-emerald-500/30 rounded-2xl p-4 space-y-3"
+        >
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-xl bg-emerald-500/20 flex items-center justify-center">
+              <Navigation className="w-3.5 h-3.5 text-emerald-400" />
+            </div>
+            <div>
+              <p className="text-xs font-bold text-emerald-300 uppercase tracking-widest">📍 Nearby Matches</p>
+              <p className="text-[10px] text-slate-400">Within 100 km of your location · {currentUser?.location}</p>
+            </div>
+          </div>
+          <div className="space-y-2">
+            {nearbyMatches.map(({ match, distKm }) => {
+              const t1 = allTeams.find(t => t.id === match.team1Id);
+              const t2 = allTeams.find(t => t.id === match.team2Id);
+              return (
+                <div
+                  key={match.id}
+                  className="bg-slate-900/60 border border-slate-800/60 rounded-xl px-4 py-3 flex items-center justify-between gap-3"
+                >
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-bold text-white truncate">
+                      {t1?.name || 'Team 1'} <span className="text-slate-500 font-normal">vs</span> {t2?.name || 'Team 2'}
+                    </p>
+                    <p className="text-[11px] text-slate-400 mt-0.5 flex items-center gap-1.5">
+                      <MapPin className="w-3 h-3 text-emerald-400 flex-shrink-0" />
+                      {match.venue}
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      {new Date(`${match.date}T${match.time || '00:00'}`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}
+                      {match.time && ` · ${match.time}`}
+                    </p>
+                  </div>
+                  <div className="flex flex-col items-end gap-1 flex-shrink-0">
+                    <span className="text-xs font-bold text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-lg">
+                      {distKm < 1 ? `< 1 km` : `${distKm.toFixed(1)} km`}
+                    </span>
+                    <button
+                      onClick={() => onViewStats?.(match.id)}
+                      className="text-[10px] text-cyan-400 hover:text-cyan-300 font-semibold transition-colors"
+                    >
+                      View Stats →
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </motion.div>
       )}
 
       {/* Match Creation Modal / Form */}
